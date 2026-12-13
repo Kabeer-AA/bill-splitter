@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bill splitter</title>
+<meta name="description" content="Snap a restaurant receipt and split it by who had what. Free, private, works on your phone.">
+<meta name="theme-color" content="#0E6B5C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Split bill">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F1F5F3,#0F1614);--paper:light-dark(#FFFFFF,#17211E);--ink:light-dark(#15201D,#E7EFEC);
+--muted:light-dark(#5B6B66,#9AABA5);--line:light-dark(#DAE3DF,#2A3834);--jade:light-dark(#0E6B5C,#3FB79F);
+--jade-soft:light-dark(#D8ECE6,#1D3530);--saffron:light-dark(#D99A00,#F5BE3A);--warn:light-dark(#B3261E,#F28B82);--on:light-dark(#fff,#0F1614);
+--p0:light-dark(#0E6B5C,#3FB79F);--p1:light-dark(#C2410C,#FB8A4C);--p2:light-dark(#6D28D9,#B191F5);--p3:light-dark(#0369A1,#5DB8EE);
+--p4:light-dark(#A16207,#E0B44A);--p5:light-dark(#BE185D,#F472B6);--p6:light-dark(#4D7C0F,#A3D150);--p7:light-dark(#475569,#A5B4C8);
+--p8:light-dark(#B91C1C,#F87171);--p9:light-dark(#0F766E,#5EEAD4);--p10:light-dark(#7E22CE,#D8A4F7);--p11:light-dark(#1D4ED8,#93B4FB)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;padding-top:env(safe-area-inset-top,0px)}
+h1,h2{font-family:Sora,Figtree,system-ui,sans-serif;letter-spacing:-.01em;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,label.btn:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{font-size:1.25rem;margin:4px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-weight:600;cursor:pointer;text-align:center;position:relative}
+.btn.primary{background:var(--jade);border-color:var(--jade);color:var(--on)}
+.btn.small{min-height:36px;padding:6px 12px;font-size:.88rem}
+.btn:disabled{opacity:.5;cursor:default}
+label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+</style>
+<div class="wrap">
+  <header class="top">
+    <h1>Bill splitter</h1>
+    <button class="btn small" id="newBtn" type="button" hidden>New receipt</button>
+  </header>
+
+<style>
+.receipt{position:relative;margin:20px auto 0;max-width:420px;background:var(--paper);border-radius:16px 16px 0 0;padding:28px 22px 40px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.receipt::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;background:linear-gradient(-45deg,transparent 8px,var(--paper) 0) 0 0/16px 12px repeat-x,linear-gradient(45deg,transparent 8px,var(--paper) 0) 0 0/16px 12px repeat-x}
+.receipt h2{font-size:clamp(1.8rem,7vw,2.4rem);line-height:1.05;margin:0 0 10px}
+.receipt p{color:var(--muted);margin:0 0 22px}
+.dash{border-top:2px dashed var(--line);margin:18px 0}
+.stack{display:grid;gap:10px}
+.stack .btn{width:100%}
+.big{min-height:56px;font-size:1.05rem}
+.links{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:center}
+.link{background:none;border:0;color:var(--jade);font-weight:600;cursor:pointer;padding:8px 4px;min-height:44px;text-decoration:underline;text-underline-offset:3px}
+.note{font-size:.88rem;color:var(--muted);margin:12px 0 0;text-align:center}
+.err{color:var(--warn);font-weight:600}
+.tips{font-size:.85rem;color:var(--muted);margin:16px 0 0;padding-left:18px}
+</style>
+  <section id="start">
+    <div class="receipt">
+      <h2>Snap the bill, split it fairly</h2>
+      <p>Take a photo of the receipt, check the items, then tap who had what. Everything stays on your phone.</p>
+      <div class="stack">
+        <label class="btn primary big">Take a photo of the receipt<input id="cam" type="file" accept="image/*" capture="environment"></label>
+        <label class="btn">Choose a photo<input id="lib" type="file" accept="image/*"></label>
+        <div class="dash"></div>
+        <div class="links">
+          <button class="link" id="manualBtn" type="button">Type items in instead</button>
+          <button class="link" id="resumeBtn" type="button" hidden>Back to my last split</button>
+        </div>
+      </div>
+      <ul class="tips">
+        <li>Lay the receipt flat in good light, with no shadow across it.</li>
+        <li>Fill the photo with the receipt and hold the phone straight above it.</li>
+      </ul>
+      <p class="note" id="startNote"></p>
+    </div>
+  </section>
+
+<style>
+.cropwrap{margin-top:16px;display:grid;gap:12px}
+.crophint{margin:0;color:var(--muted);font-size:.92rem}
+.stage{position:relative;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;line-height:0}
+.stage img{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;border-radius:8px}
+.shade{position:absolute;border:2px solid var(--jade);box-shadow:0 0 0 9999px rgba(0,0,0,.45);border-radius:4px;cursor:move}
+.stage{overflow:hidden;border-radius:8px}
+.hdl{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:var(--paper);border:3px solid var(--jade);touch-action:none}
+.croprow{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.croprow .btn.primary{flex:1}
+.progress{background:var(--paper);border-radius:14px;padding:20px;text-align:center}
+.pbar{height:10px;border-radius:5px;background:var(--jade-soft);overflow:hidden;margin:12px 0 6px}
+.pbar i{display:block;height:100%;width:0;background:var(--jade);transition:width .2s}
+</style>
+  <section id="crop" hidden>
+    <div class="cropwrap">
+      <p class="crophint">Drag the corners so the box covers just the items and totals. Leaving out the table and background makes the reading much more accurate.</p>
+      <div class="stage" id="stage"><img id="photo" alt="Your receipt photo"><div class="shade" id="shade"></div></div>
+      <div class="croprow" id="cropBtns">
+        <button class="btn" id="retake" type="button">Use another photo</button>
+        <button class="btn primary" id="readBtn" type="button">Read receipt</button>
+      </div>
+      <div class="progress" id="prog" hidden>
+        <strong id="progMsg">Getting ready…</strong>
+        <div class="pbar"><i id="pbar"></i></div>
+        <p class="note" id="progNote">The first scan downloads the reader (a few MB, so use Wi-Fi if you can). Later scans are quicker and work offline.</p>
+      </div>
+    </div>
+  </section>
+
+<style>
+.meta{margin:18px 0 0}
+.meta p{margin:4px 0 0;color:var(--muted)}
+.meta input{border:0;background:transparent;font:700 clamp(1.6rem,6vw,2.1rem)/1.1 Sora,Figtree,sans-serif;width:100%;padding:2px 0;border-bottom:2px dashed transparent}
+.meta input:focus{outline:none;border-bottom-color:var(--line)}
+h3{font:700 1.1rem/1.2 Sora,Figtree,sans-serif;margin:28px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.warnbox{background:light-dark(#FFF4D6,#3A2F12);border-radius:12px;padding:10px 14px;margin-top:14px;font-size:.92rem}
+.okbox{background:var(--jade-soft);border-radius:12px;padding:10px 14px;margin-top:14px;font-size:.92rem}
+.count{display:flex;align-items:center;gap:10px}
+.count button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--paper);font-size:1.3rem;font-weight:700;cursor:pointer}
+.count output{font:700 1.2rem Sora,sans-serif;min-width:2ch;text-align:center}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.person{display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:4px 10px}
+.person:focus-within{border-color:var(--jade);box-shadow:0 0 0 2px var(--jade-soft)}
+.dot{width:14px;height:14px;border-radius:50%;flex:none}
+.person input{border:0;background:transparent;font-weight:600;font-size:16px;width:100%;padding:8px 0}
+.person input:focus{outline:none}
+.person input::placeholder{color:var(--muted);font-weight:500}
+.hint{font-size:.88rem;color:var(--muted);margin:-4px 0 10px}
+.items{display:flex;flex-direction:column;gap:10px}
+.item{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--saffron);border-radius:14px;padding:12px 12px 10px}
+.item.done{border-left-color:var(--jade)}
+.row1{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.iname{font-weight:600}
+.iname small{color:var(--muted);font-weight:500;margin-left:6px}
+.price{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{--c:var(--p0);border:1.5px solid var(--c);background:transparent;color:var(--c);border-radius:999px;padding:6px 12px;font-weight:600;font-size:.88rem;cursor:pointer;min-height:38px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--c);color:var(--on)}
+.chip.all{--c:var(--muted);border-style:dashed}
+.each{font-size:.82rem;color:var(--muted);margin-top:6px;min-height:1.2em}
+.edit{display:grid;grid-template-columns:minmax(0,1fr) 92px 64px 44px;gap:6px;align-items:center}
+.edit input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 10px;font-size:16px;width:100%}
+.edit .del{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:1.2rem}
+.edit-head{display:grid;grid-template-columns:minmax(0,1fr) 92px 64px 44px;gap:6px;font-size:.78rem;color:var(--muted);padding:0 12px}
+@media(max-width:420px){.edit,.edit-head{grid-template-columns:minmax(0,1fr) 78px 52px 44px}}
+.extras{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:2px 14px}
+.extra{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.extra:last-child{border-bottom:0}
+.extra p{margin:0}.extra .sub{font-size:.82rem;color:var(--muted)}
+.extra label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.extra input[type=checkbox]{width:22px;height:22px;accent-color:var(--jade)}
+.mode{border:0;background:none;color:var(--jade);font-weight:600;font-size:.82rem;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px;text-align:left}
+.empty{color:var(--muted);text-align:center;padding:18px;background:var(--paper);border-radius:14px;border:1px dashed var(--line)}
+</style>
+  <section id="split" hidden>
+    <div class="meta">
+      <input id="venue" aria-label="Restaurant name" placeholder="Restaurant">
+      <p id="metaLine"></p>
+      <div id="check" hidden></div>
+    </div>
+
+    <h3>Who's paying <span class="count"><button type="button" id="minus" aria-label="One fewer person">−</button><output id="n"></output><button type="button" id="plus" aria-label="One more person">+</button></span></h3>
+    <div class="people" id="people"></div>
+
+    <h3>Items <button class="btn small" id="editBtn" type="button">Edit items</button></h3>
+    <p class="hint" id="itemHint"></p>
+    <div class="items" id="items"></div>
+
+    <h3>Service and extras <button class="btn small" id="addExtra" type="button" hidden>Add extra</button></h3>
+    <div class="extras" id="extras"></div>
+    <div style="height:240px"></div>
+  </section>
+</div>
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 24px rgba(0,0,0,.08)}
+.bar-in{max-width:640px;margin:0 auto}
+.totals{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+.tot{flex:0 0 108px;border-radius:12px;padding:8px 10px;background:var(--bg);border-top:4px solid var(--c);scroll-snap-align:start}
+.tot .nm{font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tot .v{font:700 1.12rem/1.2 Sora,Figtree,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.status{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:.88rem;flex-wrap:wrap}
+.status .warn{color:var(--warn);font-weight:600}.status .ok{color:var(--jade);font-weight:600}
+.btns{display:flex;gap:6px}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:.9rem;font-weight:600;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+</style>
+<div class="bar" id="bar" hidden>
+  <div class="bar-in">
+    <div class="totals" id="totals"></div>
+    <div class="status">
+      <span id="status"></span>
+      <div class="btns">
+        <button class="btn small" id="copyBtn" type="button">Copy text</button>
+        <button class="btn small primary" id="shareBtn" type="button">Share</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+<script>
+// Receipt text -> {items, extras, subtotal, total, covers, date, venue}
+function parseReceipt(text){
+  const raw0=text.split(/\r?\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
+  const isPrice=l=>/^[£$€]?\s?\d{1,4}[.,]\d{2}(\s+[£$€]?\d{1,4}[.,]\d{2})?\s*[A-Z]?$/.test(l);
+  const hasPrice=l=>/\d[.,]\d{2}(?!\d)/.test(l);
+  const lines=[];for(let i=0;i<raw0.length;i++){const l=raw0[i],nx=raw0[i+1];
+    if(nx&&isPrice(nx)&&!hasPrice(l)&&(l.match(/[A-Za-z]/g)||[]).length>=3&&!/total|serv|gratuity|tip|due|vat|tax/i.test(l)){lines.push(l+" "+nx);i++}else lines.push(l)}
+  const money=/(?:[£$€]\s?)?(\d{1,4}[.,]\d{2})(?:(?![\d%])|(?=8\b))|[£$€](\d{3,5})(?![\d.,%])|[£$€]\s?(\d{1,4}) (\d{2})\b(?![\d.,%])/g;
+  const toNum=m=>m[1]!=null?parseFloat(m[1].replace(",",".")):m[2]!=null?parseInt(m[2],10)/100:parseFloat(m[3]+"."+m[4]);
+  const letters=s=>(s.match(/[A-Za-z]/g)||[]).length;
+  const items=[],extras=[];let subtotal=null,total=null,covers=null,date=null,venue=null,pendingQty=null,pendingExtra=null,ended=false,cur=null,closed=false;
+  const runSum=()=>items.reduce((a,i)=>a+i.total,0), maxItem=()=>items.reduce((a,i)=>Math.max(a,i.total),0);
+  const curCount={};
+  for(const raw of lines){
+    if(ended)break;
+    const l=raw;
+    const lc=l.toLowerCase();
+    (l.match(/[£$€]/g)||[]).forEach(c=>curCount[c]=(curCount[c]||0)+1);
+    if(!date){const d=l.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/)||l.match(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (20\d{2})\b/i);
+      if(d){const M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];date=isNaN(+d[2])?`${+d[1]} ${d[2].slice(0,1).toUpperCase()+d[2].slice(1,3).toLowerCase()} ${d[3]}`:(+d[2]>=1&&+d[2]<=12?`${+d[1]} ${M[+d[2]-1]} ${d[3]}`:null)}}
+    if(covers==null){const c=lc.match(/\b(?:covers?|guests?|pax|c)\s*[:#]?\s*(\d{1,2})\b/);if(c&&+c[1]>0&&+c[1]<=20)covers=+c[1]}
+    const ms=[...l.matchAll(money)];
+    // "2 @ 7.95" style line: quantity for the next item line
+    const at=l.match(/^\s*(\d{1,2})\s*@/);
+    if(at&&letters(l.replace(/@.*/,""))<2){pendingQty=+at[1];continue}
+    if(!ms.length){
+      if(/\b(serv|service|gratuity|tip)\b/.test(lc))pendingExtra={name:/gratuity/.test(lc)?"Gratuity":/tip/.test(lc)?"Tip":"Service charge",type:"service"};
+      const sus=!closed&&l.match(/^(.*?)(\d{1,3})[.,](\d)\s?[%&$S?°*]\s*$/);
+      if(sus&&letters(sus[1])>=3){let nm=sus[1],q=1;const ld=nm.match(/^\W*(\d{1,2})\s+(?=[A-Za-z(])/);if(ld&&+ld[1]>0&&+ld[1]<=30){q=+ld[1];nm=nm.slice(ld[0].length)}
+        if(pendingQty&&q===1)q=pendingQty;pendingQty=null;nm=cleanName(nm);
+        if(letters(nm)>=2){const t=parseFloat(sus[2]+"."+sus[3]+"5");const it={name:nm,qty:q,total:t,price:Math.round(t/q*100)/100,suspect:true};items.push(it);cur=it;continue}}
+      const q=l.match(/^\W*(\d{1,2})\b/);
+      if(q&&letters(l)<=4&&+q[1]>1&&+q[1]<=30)pendingQty=+q[1];else if(letters(l)>4)pendingQty=null;
+      continue}
+    if(pendingExtra&&letters(l)<3){const a=toNum(ms[ms.length-1]);if(a>0)extras.push({...pendingExtra,amount:a});pendingExtra=null;continue}
+    pendingExtra=null;
+    const last=ms[ms.length-1],amt=toNum(last);
+    const before=l.slice(0,ms[0].index);
+    const kw=lc.replace(/[^a-z% ]/g," ");
+    if(/\bsub ?-? ?total\b|\bsubtota|\bb ?- ?total/.test(kw)){if(amt>0&&subtotal==null)subtotal=amt;closed=true;cur=null;continue}
+    if(/\b(serv|service|gratuity|tip|tips)\b/.test(kw)){if(!(amt>0)||l.slice(last.index+last[0].length).trim().startsWith("%")){pendingExtra={name:"Service charge",type:"service"};continue}if(amt>0)extras.push({name:/gratuity/.test(kw)?"Gratuity":/tip/.test(kw)?"Tip":"Service charge"+((l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)||[""])[0]?` (${l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)[0].replace(/\s/g,"")})`:""),amount:amt,type:"service"});cur=null;continue}
+    if(/\b(charity|donation|donate|gifttree|gift tree|gosh)\b/.test(kw)){if(amt>0)extras.push({name:cleanName(before)||"Charity donation",amount:amt,type:"donation"});cur=null;continue}
+    if(/\b(discount|promo|voucher|off)\b/.test(kw)&&letters(before)>=3){extras.push({name:cleanName(before)||"Discount",amount:-Math.abs(amt),type:"discount"});cur=null;continue}
+    if(/\b(total|amount due|balance|to pay|due)\b/.test(kw)||/\bt ?o ?t ?a ?l\b/.test(kw)){
+      if(amt>0&&items.length){if(subtotal==null&&!closed&&Math.abs(amt-runSum())<0.02)subtotal=amt;else if(amt>=(subtotal||0))total=amt}
+      if(items.length)closed=true;cur=null;continue}
+    if(closed)continue;
+    if(/\b(cash|card|visa|mastercard|amex|change|tendered)\b/.test(kw)||/^\W*(vat|tax|sales|net|tbl|chk|table)\b/.test(lc)||/vat (amt|rate|no)/.test(lc)){continue}
+    // a garbled subtotal/total line: about the size of everything so far
+    if(items.length>=3&&letters(cleanName(before))<5&&amt>=0.9*runSum()&&amt>1.5*maxItem()){if(subtotal==null&&Math.abs(amt-runSum())<0.02)subtotal=amt;cur=null;continue}
+    // modifier line under an item: "- Large 4 £5.20"
+    if(/^[^A-Za-z0-9]{0,3}[-–~»]\s/.test(l.trim())&&cur){if(amt>0){cur.total+=amt;cur.price=Math.round(cur.total/cur.qty*100)/100}continue}
+    if(amt<=0){cur=null;continue}
+    // name & quantity
+    let name=before,qty=1;
+    const lead=name.match(/^\W*(\d{1,2})\s+(?=(?:\d{1,3}\.\s*)?[A-Za-z(])/)||name.match(/^.{0,7}?(?:^|\s)(\d{1,2})\s+(?=[A-Z][a-z])/);
+    if(lead&&+lead[1]>0&&+lead[1]<=30){qty=+lead[1];name=name.slice(lead[0].length)}
+    // "2 @ 7.50" read as "20 7.50" (no name): remember the quantity
+    if(letters(name)<2&&ms.length===1){const q=before.match(/^\W*(\d{1,2})\s*[@0o]?\s*$/i);if(q){let n=+q[1];if(n>=20&&n%10===0)n=n/10;if(n>1&&n<=30)pendingQty=n}cur=null;continue}
+    // "£28.95 3£86.85" / "4.35 8.70": unit price then total
+    if(ms.length>=2){const unit=toNum(ms[ms.length-2]);const mid=l.slice(ms[ms.length-2].index+ms[ms.length-2][0].length,last.index);const gq=mid.match(/(\d{1,2})\s*$/);
+      if(gq&&+gq[1]>0){qty=+gq[1]}else if(unit>0&&Math.abs(amt/unit-Math.round(amt/unit))<0.02&&Math.round(amt/unit)>1)qty=Math.round(amt/unit)}
+    else{const gq=l.slice(0,last.index).match(/(?:^|\s)(\d{1,2})\s*$/);if(gq&&letters(name.replace(/\d{1,2}\s*$/,""))>=2&&+gq[1]>0&&+gq[1]<=30){qty=+gq[1];name=name.replace(/\d{1,2}\s*$/,"")}}
+    if(pendingQty&&qty===1){qty=pendingQty}pendingQty=null;
+    name=cleanName(name);
+    if(letters(name)<2){cur=null;continue}
+    if(!venue&&false){}
+    const it={name,qty,total:amt,price:Math.round(amt/qty*100)/100};
+    items.push(it);cur=it;
+  }
+  const sus=items.filter(i=>i.suspect);
+  if(sus.length===1&&subtotal!=null){const rest=items.reduce((a,i)=>a+(i.suspect?0:i.total),0);const don=extras.filter(e=>e.type==="donation").reduce((a,e)=>a+e.amount,0);
+    for(const target of [subtotal-rest,subtotal-don-rest]){const v=Math.round(target*100)/100;if(v>0&&Math.abs(v-sus[0].total)<1){sus[0].total=v;sus[0].price=Math.round(v/sus[0].qty*100)/100;break}}}
+  extras.forEach(e=>{e.name=e.name.replace(/^(?:\S{1,2}\s+)+(?=[A-Za-z]{3})/,"").replace(/^./,c=>c.toUpperCase())});
+  if(subtotal==null&&total!=null){const est=Math.round((total-extras.reduce((a,e)=>a+e.amount,0))*100)/100;if(est>0&&est>=0.7*runSum()&&est<=1.3*runSum())subtotal=est}
+  const currency=Object.entries(curCount).sort((a,b)=>b[1]-a[1])[0]?.[0]||"£";
+  // venue: first line with mostly letters, near the top
+  for(const l of lines.slice(0,6)){const w=l.replace(/[^A-Za-z '&-]/g,"").trim();if(letters(w)>=4&&letters(w)/l.length>0.6&&!/receipt|reprint|copy|draft/i.test(w)){venue=titleCase(w);break}}
+  return {venue,date,currency,covers,items:items.map(i=>({name:i.name,price:i.price,qty:i.qty})),extras,subtotal,total};
+}
+function cleanName(s){
+  return s.replace(/^[a-z]{1,2}\s+(?=[A-Z])/,"").replace(/\s+[£$€]?\d{1,2}%\s*$/,"").replace(/^[^A-Za-z(]*?(?=\b\d{1,3}\.\s|[A-Za-z(])/,"").replace(/^\d{1,3}\.\s*/,"").replace(/[£$€=|_~*:;]+/g," ").replace(/\s+[A-Za-z]?\d*\s*$/,m=>/^\s+[A-Za-z]{2,}$/.test(m)?m:"").replace(/\s{2,}/g," ").trim().replace(/[\s\-–.,]+$/,"").slice(0,60);
+}
+function titleCase(s){return s.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())}
+if(typeof module!=="undefined")module.exports={parseReceipt};
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = "bill-splitter-standalone-v1";
+const MAXP = 12;
+const COLORS = Array.from({length:MAXP},(_,k)=>`var(--p${k})`);
+const INK = ["#0E6B5C","#C2410C","#6D28D9","#0369A1","#A16207","#BE185D","#4D7C0F","#475569","#B91C1C","#0F766E","#7E22CE","#1D4ED8"];
+let editing=false, S=null, worker=null, photoURL=null, box={x:.05,y:.03,w:.9,h:.94};
+
+function h(t,p={},...kids){const e=document.createElement(t);for(const[k,v]of Object.entries(p)){if(k==="class")e.className=v;else if(k.startsWith("on"))e[k]=v;else if(k==="style")e.style.cssText=v;else if(k==="value")e.value=v;else if(v!==false&&v!=null)e.setAttribute(k,v===true?"":v)}for(const c of kids.flat()){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+const uid=()=>Math.random().toString(36).slice(2,9);
+const cur=()=>S.currency||"£";
+const money=v=>(v<-0.004?"−":"")+cur()+Math.abs(v).toFixed(2);
+const pname=i=>(S.names[i]||"").trim()||`Person ${i+1}`;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2200)}
+const blank=()=>({venue:"",date:"",currency:"£",names:Array(4).fill(""),items:[],extras:[],assign:{},subtotal:null,total:null});
+
+/* ---------- screens ---------- */
+function show(which){
+  ["start","crop","split"].forEach(id=>$(id).hidden=id!==which);
+  $("bar").hidden=which!=="split";$("newBtn").hidden=which==="start";
+  $("resumeBtn").hidden=!(S&&S.items&&S.items.length);
+  if(which==="split")renderAll();
+  window.scrollTo(0,0);
+}
+
+/* ---------- crop ---------- */
+function placeBox(){
+  const st=$("stage"),sh=$("shade"),W=st.clientWidth,H=st.clientHeight;
+  Object.assign(sh.style,{left:box.x*W+"px",top:box.y*H+"px",width:box.w*W+"px",height:box.h*H+"px"});
+  sh.querySelectorAll(".hdl").forEach(d=>{const c=d.dataset.c;d.style.left=(c.includes("r")?box.w*W:0)+"px";d.style.top=(c.includes("b")?box.h*H:0)+"px"});
+}
+function setupCrop(){
+  const sh=$("shade");sh.replaceChildren(...["tl","tr","bl","br"].map(c=>h("div",{class:"hdl","data-c":c})));
+  let drag=null;
+  const down=e=>{const st=$("stage").getBoundingClientRect();drag={c:e.target.dataset.c||"move",sx:e.clientX,sy:e.clientY,b:{...box},W:st.width,H:st.height};e.target.setPointerCapture(e.pointerId);e.preventDefault();e.stopPropagation()};
+  sh.addEventListener("pointerdown",down);
+  sh.querySelectorAll(".hdl").forEach(d=>d.addEventListener("pointerdown",down));
+  const move=e=>{if(!drag)return;const dx=(e.clientX-drag.sx)/drag.W,dy=(e.clientY-drag.sy)/drag.H,b={...drag.b},m=.06;
+    if(drag.c==="move"){b.x=Math.min(Math.max(0,b.x+dx),1-b.w);b.y=Math.min(Math.max(0,b.y+dy),1-b.h)}
+    else{if(drag.c.includes("l")){const nx=Math.min(Math.max(0,b.x+dx),b.x+b.w-m);b.w+=b.x-nx;b.x=nx}
+      if(drag.c.includes("r"))b.w=Math.min(Math.max(m,b.w+dx),1-b.x);
+      if(drag.c.includes("t")){const ny=Math.min(Math.max(0,b.y+dy),b.y+b.h-m);b.h+=b.y-ny;b.y=ny}
+      if(drag.c.includes("b"))b.h=Math.min(Math.max(m,b.h+dy),1-b.y)}
+    box=b;placeBox()};
+  document.addEventListener("pointermove",move);
+  document.addEventListener("pointerup",()=>drag=null);
+  document.addEventListener("pointercancel",()=>drag=null);
+  new ResizeObserver(placeBox).observe($("stage"));
+}
+function openPhoto(file){
+  if(!file)return;
+  if(photoURL)URL.revokeObjectURL(photoURL);
+  photoURL=URL.createObjectURL(file);
+  const img=$("photo");
+  img.onload=()=>{box={x:.05,y:.03,w:.9,h:.94};show("crop");$("cropBtns").hidden=false;$("prog").hidden=true;requestAnimationFrame(placeBox)};
+  img.onerror=()=>{$("startNote").replaceChildren(h("span",{class:"err"},"That photo couldn't be opened. Try a JPEG or PNG."));};
+  img.src=photoURL;
+  $("cam").value="";$("lib").value="";
+}
+
+/* ---------- image clean-up: crop, enlarge, even out shadows ---------- */
+function prepare(img){
+  const iw=img.naturalWidth,ih=img.naturalHeight;
+  const sx=Math.round(box.x*iw),sy=Math.round(box.y*ih),sw=Math.max(20,Math.round(box.w*iw)),sh=Math.max(20,Math.round(box.h*ih));
+  let W=1400,Hh=Math.round(sh*W/sw);
+  const maxPx=7e6;if(W*Hh>maxPx){const k=Math.sqrt(maxPx/(W*Hh));W=Math.round(W*k);Hh=Math.round(Hh*k)}
+  const c=document.createElement("canvas");c.width=W;c.height=Hh;
+  const x=c.getContext("2d",{willReadFrequently:true});x.imageSmoothingQuality="high";
+  x.drawImage(img,sx,sy,sw,sh,0,0,W,Hh);
+  const d=x.getImageData(0,0,W,Hh),p=d.data,N=W*Hh,g=new Uint8Array(N);
+  for(let i=0,j=0;i<N;i++,j+=4)g[i]=(p[j]*77+p[j+1]*150+p[j+2]*29)>>8;
+  const W1=W+1,I=new Uint32Array(W1*(Hh+1));
+  for(let y=0;y<Hh;y++){let row=0;for(let xx=0;xx<W;xx++){row+=g[y*W+xx];I[(y+1)*W1+xx+1]=I[y*W1+xx+1]+row}}
+  const r=Math.max(7,Math.round(W/50)),n=new Uint8Array(N),hist=new Uint32Array(256);
+  for(let y=0;y<Hh;y++){const y0=Math.max(0,y-r),y1=Math.min(Hh,y+r+1);
+    for(let xx=0;xx<W;xx++){const x0=Math.max(0,xx-r),x1=Math.min(W,xx+r+1);
+      const s=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0],mean=s/((x1-x0)*(y1-y0));
+      const v=Math.min(255,g[y*W+xx]/(mean+1)*255)|0;n[y*W+xx]=v;hist[v]++}}
+  const pct=q=>{let acc=0,t=q*N;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=t)return v}return 255};
+  const lo=pct(.01),hi=Math.max(lo+10,pct(.6)),sc=255/(hi-lo);
+  for(let i=0,j=0;i<N;i++,j+=4){const v=Math.max(0,Math.min(255,(n[i]-lo)*sc))|0;p[j]=p[j+1]=p[j+2]=v;p[j+3]=255}
+  x.putImageData(d,0,0);
+  return c;
+}
+
+async function readReceipt(){
+  $("cropBtns").hidden=true;$("prog").hidden=false;
+  const msg=$("progMsg"),bar=$("pbar");
+  const setP=(t,f)=>{msg.textContent=t;bar.style.width=Math.round(f*100)+"%"};
+  setP("Getting the photo ready…",.05);
+  try{
+    await new Promise(r=>setTimeout(r,30));
+    const canvas=prepare($("photo"));
+    if(!window.Tesseract)throw new Error("noLib");
+    if(!worker){
+      setP("Loading the reader…",.1);
+      worker=await Tesseract.createWorker("eng",1,{
+        workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+        corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+        langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
+        logger:m=>{if(m.status==="recognizing text")setP("Reading the items…",.35+.65*m.progress);else if(/load|initializ/.test(m.status))setP("Loading the reader…",.1+.25*(m.progress||0))}
+      });
+      await worker.setParameters({tessedit_pageseg_mode:"6",preserve_interword_spaces:"1"});
+    }
+    setP("Reading the items…",.35);
+    const {data}=await worker.recognize(canvas);
+    const r=parseReceipt(data.text||"");
+    if(!r.items.length)throw new Error("noItems");
+    S=fromParsed(r);editing=false;save();show("split");
+    toast(`Found ${r.items.length} item${r.items.length>1?"s":""}. Check them against the receipt.`);
+  }catch(e){
+    $("cropBtns").hidden=false;$("prog").hidden=true;
+    const m=e&&e.message==="noItems"?"No prices could be read. Try a tighter box around the items, or retake the photo flat and in good light."
+      :e&&e.message==="noLib"?"The reader couldn't load. Connect to the internet for your first scan, then it works offline."
+      :"Something went wrong reading the photo. Try again, or type the items in.";
+    toast(m);
+    if(e&&e.message!=="noItems"&&worker){try{await worker.terminate()}catch(_){}worker=null}
+  }
+}
+function fromParsed(r){
+  const items=r.items.map(i=>({id:uid(),name:i.name,price:i.price,qty:i.qty}));
+  const extras=r.extras.map(e=>({id:uid(),name:e.name,amount:e.amount,mode:e.type==="donation"?"even":"prop",on:true}));
+  const n=r.covers>=1&&r.covers<=MAXP?r.covers:(S&&S.names?.length)||4;
+  return {venue:r.venue||"",date:r.date||"",currency:r.currency||"£",names:Array(n).fill(""),items,extras,assign:{},subtotal:r.subtotal,total:r.total};
+}
+
+/* ---------- splitting ---------- */
+function units(){const out=[];S.items.forEach(it=>{const q=Math.max(1,Math.min(30,Math.round(it.qty)||1));for(let k=0;k<q;k++)out.push({id:it.id+":"+k,name:it.name||"Item",price:+it.price||0,tag:q>1?`${k+1} of ${q}`:""})});return out}
+function compute(){
+  const N=S.names.length,U=units(),food=Array(N).fill(0);let unassigned=0,itemsTotal=0;
+  U.forEach(u=>{itemsTotal+=u.price;const w=(S.assign[u.id]||[]).filter(p=>p<N);if(!w.length){unassigned+=u.price;return}w.forEach(p=>food[p]+=u.price/w.length)});
+  const raw=food.map(f=>{let t=f;S.extras.forEach(x=>{if(!x.on)return;const a=+x.amount||0;t+=x.mode==="even"?a/N:(itemsTotal>0?a*f/itemsTotal:0)});return t});
+  const target=Math.round(raw.reduce((a,b)=>a+b,0)*100),pence=raw.map(v=>Math.floor(v*100+1e-6));
+  let left=target-pence.reduce((a,b)=>a+b,0);
+  raw.map((v,i)=>[v*100-pence[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(left>0){pence[i]++;left--}});
+  const extrasOn=S.extras.reduce((a,x)=>a+(x.on?+x.amount||0:0),0);
+  return {totals:pence.map(p=>p/100),unassigned,itemsTotal,bill:itemsTotal+extrasOn};
+}
+
+function renderAll(){renderMeta();renderPeople();renderItems();renderExtras();renderTotals()}
+function renderMeta(){
+  $("venue").value=S.venue||"";
+  $("metaLine").textContent=[S.date,S.total!=null?`Receipt total ${money(S.total)}`:""].filter(Boolean).join(". ");
+  const {itemsTotal}=compute(),c=$("check"),don=S.extras.reduce((a,x)=>a+(x.mode==="even"&&x.amount>0?+x.amount:0),0);
+  if(S.subtotal!=null&&S.items.length&&Math.abs(itemsTotal-S.subtotal)>0.015&&Math.abs(itemsTotal+don-S.subtotal)>0.015){
+    c.hidden=false;c.className="warnbox";c.textContent=`Items add up to ${money(itemsTotal)} but the receipt subtotal is ${money(S.subtotal)}. A price was probably misread: tap Edit items and compare with the receipt.`}
+  else if(S.subtotal!=null&&S.items.length){c.hidden=false;c.className="okbox";c.textContent=`Items match the receipt subtotal of ${money(S.subtotal)}.`}
+  else if(S.items.length&&!editing){c.hidden=false;c.className="warnbox";c.textContent="No subtotal was found to check against. Compare the items with the receipt before splitting."}
+  else c.hidden=true;
+}
+function renderPeople(){
+  $("n").textContent=S.names.length;$("minus").disabled=S.names.length<=1;$("plus").disabled=S.names.length>=MAXP;
+  const el=$("people");el.replaceChildren();
+  S.names.forEach((n,p)=>{const inp=h("input",{"aria-label":`Name of person ${p+1}`,placeholder:`Person ${p+1}`,maxlength:"16",value:n,autocomplete:"off"});
+    inp.oninput=()=>{S.names[p]=inp.value;save();document.querySelectorAll(`.chip[data-p="${p}"]`).forEach(b=>b.textContent=pname(p));renderTotals()};
+    el.append(h("label",{class:"person"},h("span",{class:"dot",style:`background:${COLORS[p]}`}),inp))});
+}
+function renderItems(){
+  const el=$("items");el.replaceChildren();
+  $("editBtn").textContent=editing?"Done editing":"Edit items";
+  $("itemHint").textContent=editing?"Fix names, prices (each) and quantities to match the receipt.":"Tap everyone who had each item. Tap several people to share it equally.";
+  if(editing){
+    el.append(h("div",{class:"edit-head"},h("span",{},"Item"),h("span",{},"Price each"),h("span",{},"Qty"),h("span")));
+    S.items.forEach(it=>{
+      const nm=h("input",{value:it.name,"aria-label":"Item name",placeholder:"Item name"}),pr=h("input",{value:(+it.price).toFixed(2),inputmode:"decimal","aria-label":"Price each"}),q=h("input",{value:it.qty,inputmode:"numeric","aria-label":"Quantity"});
+      nm.onchange=()=>{it.name=nm.value.trim()||"Item";save()};
+      pr.onchange=()=>{const v=parseFloat(pr.value.replace(/[^\d.\-]/g,""));it.price=isFinite(v)?Math.round(v*100)/100:0;pr.value=it.price.toFixed(2);save();renderMeta();renderTotals()};
+      q.onchange=()=>{it.qty=Math.max(1,Math.min(30,parseInt(q.value)||1));q.value=it.qty;save();renderMeta();renderTotals()};
+      el.append(h("div",{class:"item done"},h("div",{class:"edit"},nm,pr,q,h("button",{class:"del",type:"button","aria-label":`Remove ${it.name}`,onclick:()=>{S.items=S.items.filter(x=>x!==it);save();renderItems();renderMeta();renderTotals()}},"×"))));
+    });
+    el.append(h("button",{class:"btn",type:"button",onclick:()=>{S.items.push({id:uid(),name:"",price:0,qty:1});save();renderItems();const a=el.querySelectorAll(".edit input");a[a.length-3]?.focus()}},"Add item"));
+    return;
+  }
+  const U=units();
+  if(!U.length){el.append(h("div",{class:"empty"},"No items yet. Tap Edit items to add them."));return}
+  const N=S.names.length;
+  U.forEach(u=>{
+    const who=(S.assign[u.id]||[]).filter(p=>p<N),chips=h("div",{class:"chips"});
+    for(let p=0;p<N;p++){const b=h("button",{class:"chip",type:"button","data-p":p,"aria-pressed":who.includes(p)?"true":"false",style:`--c:${COLORS[p]}`},pname(p));
+      b.onclick=()=>{const w=new Set(who);w.has(p)?w.delete(p):w.add(p);S.assign[u.id]=[...w].sort((a,b)=>a-b);save();renderItems();renderTotals()};chips.append(b)}
+    const all=who.length===N;
+    chips.append(h("button",{class:"chip all",type:"button",onclick:()=>{S.assign[u.id]=all?[]:[...Array(N).keys()];save();renderItems();renderTotals()}},all?"Clear":"Everyone"));
+    el.append(h("div",{class:"item"+(who.length?" done":"")},h("div",{class:"row1"},h("span",{class:"iname"},u.name,u.tag?h("small",{},u.tag):null),h("span",{class:"price"},money(u.price))),chips,
+      h("div",{class:"each"},who.length>1?`${money(u.price/who.length)} each`:who.length?"":"Not claimed yet")));
+  });
+}
+function renderExtras(){
+  const el=$("extras");el.replaceChildren();$("addExtra").hidden=!editing;
+  if(!S.extras.length&&!editing){el.append(h("p",{class:"sub",style:"padding:12px 0;margin:0;color:var(--muted)"},"No service charge found. Tap Edit items to add one."));return}
+  S.extras.forEach(x=>{
+    if(editing){const nm=h("input",{value:x.name,"aria-label":"Extra name"}),am=h("input",{value:(+x.amount).toFixed(2),inputmode:"decimal","aria-label":"Amount"});
+      nm.onchange=()=>{x.name=nm.value.trim()||"Extra";save()};
+      am.onchange=()=>{const v=parseFloat(am.value.replace(/[^\d.\-]/g,""));x.amount=isFinite(v)?Math.round(v*100)/100:0;am.value=x.amount.toFixed(2);save();renderTotals()};
+      el.append(h("div",{class:"extra"},h("div",{class:"edit",style:"grid-template-columns:minmax(0,1fr) 92px 44px;width:100%"},nm,am,h("button",{class:"del",type:"button","aria-label":`Remove ${x.name}`,onclick:()=>{S.extras=S.extras.filter(y=>y!==x);save();renderExtras();renderTotals()}},"×"))));return}
+    const cb=h("input",{type:"checkbox","aria-label":`Include ${x.name}`});cb.checked=!!x.on;cb.onchange=()=>{x.on=cb.checked;save();renderTotals()};
+    const mode=h("button",{class:"mode",type:"button",onclick:()=>{x.mode=x.mode==="even"?"prop":"even";save();renderExtras();renderTotals();renderMeta()}},x.mode==="even"?"Split evenly":"Split by what each person ordered");
+    el.append(h("div",{class:"extra"},h("div",{},h("p",{},x.name),h("p",{class:"sub"},mode)),h("label",{},h("span",{class:"price"},money(+x.amount)),cb)));
+  });
+}
+function renderTotals(){
+  const r=compute(),el=$("totals");el.replaceChildren();
+  r.totals.forEach((t,p)=>el.append(h("div",{class:"tot",style:`--c:${COLORS[p]}`},h("div",{class:"nm"},pname(p)),h("div",{class:"v"},money(t)))));
+  const s=$("status");if(r.unassigned>0.004){s.className="warn";s.textContent=`${money(r.unassigned)} not claimed yet`}else{s.className="ok";s.textContent=`All claimed: ${money(r.bill)}`}
+}
+
+/* ---------- share ---------- */
+function breakdown(){const N=S.names.length,per=Array.from({length:N},()=>[]);units().forEach(u=>{const w=(S.assign[u.id]||[]).filter(p=>p<N);w.forEach(p=>per[p].push(w.length>1?`${u.name} (1/${w.length})`:u.name))});return per}
+function summaryText(){
+  const r=compute(),per=breakdown();let t=`${[S.venue||"Bill split",S.date].filter(Boolean).join(", ")}: ${money(r.bill)}\n`;
+  r.totals.forEach((v,p)=>{t+=`\n${pname(p)}: ${money(v)}`;if(per[p].length)t+=`\n  ${per[p].join(", ")}`});
+  const on=S.extras.filter(x=>x.on);if(on.length)t+=`\n\nIncludes ${on.map(x=>`${x.name} ${money(+x.amount)}`).join(", ")}.`;
+  if(r.unassigned>0.004)t+=`\n(${money(r.unassigned)} not claimed yet)`;return t;
+}
+function drawImage(){
+  const r=compute(),per=breakdown(),W=1080,pad=72,c=document.createElement("canvas"),x=c.getContext("2d");
+  const wrap=(txt,max,font)=>{x.font=font;const ws=txt.split(" "),ls=[];let l="";for(const w of ws){const t=l?l+" "+w:w;if(x.measureText(t).width>max&&l){ls.push(l);l=w}else l=t}if(l)ls.push(l);return ls};
+  const itemFont="400 30px Figtree, system-ui, sans-serif";
+  const blocks=r.totals.map((v,p)=>({name:pname(p),v,lines:per[p].length?wrap(per[p].join(", "),W-pad*2-40,itemFont):[]}));
+  let H=pad+170;blocks.forEach(b=>H+=94+b.lines.length*40);H+=110;c.width=W;c.height=H;
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);let y=pad+50;
+  x.fillStyle="#15201D";x.font="700 56px Sora, Figtree, sans-serif";x.fillText(S.venue||"Bill split",pad,y);
+  y+=56;x.fillStyle="#5B6B66";x.font="500 32px Figtree, sans-serif";x.fillText([S.date,`Total ${money(r.bill)}`].filter(Boolean).join("  ·  "),pad,y);
+  y+=44;x.strokeStyle="#DAE3DF";x.setLineDash([12,10]);x.lineWidth=3;x.beginPath();x.moveTo(pad,y);x.lineTo(W-pad,y);x.stroke();x.setLineDash([]);y+=24;
+  blocks.forEach((b,p)=>{y+=56;x.fillStyle=INK[p];x.beginPath();x.arc(pad+12,y-14,12,0,7);x.fill();
+    x.fillStyle="#15201D";x.font="700 40px Figtree, sans-serif";x.fillText(b.name,pad+40,y);
+    x.textAlign="right";x.font="700 42px Sora, Figtree, sans-serif";x.fillText(money(b.v),W-pad,y);x.textAlign="left";
+    x.fillStyle="#5B6B66";x.font=itemFont;b.lines.forEach(l=>{y+=40;x.fillText(l,pad+40,y)});y+=38});
+  const on=S.extras.filter(e=>e.on),foot=on.length?`Includes ${on.map(e=>`${e.name} ${money(+e.amount)}`).join(", ")}`:"Split by what each person had";
+  x.fillStyle="#5B6B66";x.font="400 28px Figtree, sans-serif";x.fillText(r.unassigned>0.004?`${foot}. ${money(r.unassigned)} not claimed yet`:foot,pad,H-pad+10);
+  return new Promise(res=>c.toBlob(res,"image/png"));
+}
+async function share(){
+  const text=summaryText(),name=`${(S.venue||"bill").replace(/[^\w\- ]+/g,"").trim()||"bill"} split.png`;
+  try{
+    const blob=await drawImage(),file=new File([blob],name,{type:"image/png"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});return}
+    if(navigator.share){await navigator.share({text});return}
+    const a=h("a",{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove();toast("Image saved to your downloads");
+  }catch(e){if(e&&e.name==="AbortError")return;toast("Couldn't share here. Use Copy text instead")}
+}
+
+/* ---------- wiring ---------- */
+setupCrop();
+$("cam").onchange=e=>openPhoto(e.target.files[0]);
+$("lib").onchange=e=>openPhoto(e.target.files[0]);
+$("retake").onclick=()=>show("start");
+$("readBtn").onclick=readReceipt;
+$("manualBtn").onclick=()=>{S=blank();S.items=[{id:uid(),name:"",price:0,qty:1}];editing=true;save();show("split")};
+$("resumeBtn").onclick=()=>{editing=false;show("split")};
+$("newBtn").onclick=()=>show("start");
+$("venue").oninput=e=>{S.venue=e.target.value;save()};
+$("editBtn").onclick=()=>{editing=!editing;renderAll()};
+$("addExtra").onclick=()=>{S.extras.push({id:uid(),name:"Service charge",amount:0,mode:"prop",on:true});save();renderExtras()};
+$("minus").onclick=()=>{if(S.names.length>1){S.names.pop();save();renderPeople();renderItems();renderTotals()}};
+$("plus").onclick=()=>{if(S.names.length<MAXP){S.names.push("");save();renderPeople();renderItems();renderTotals()}};
+$("copyBtn").onclick=async()=>{try{await navigator.clipboard.writeText(summaryText());toast("Copied. Paste it in your group chat")}catch(e){toast("Couldn't copy here")}};
+$("shareBtn").onclick=share;
+
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&Array.isArray(s.items)&&Array.isArray(s.names))S=Object.assign(blank(),s)}catch(e){}
+show("start");
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
