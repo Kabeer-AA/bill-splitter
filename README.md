@@ -2,7 +2,9 @@
 
 Snap a restaurant receipt and split the bill by who had what.
 
-- Take a photo, drag a box around the items, and the receipt is read on the phone itself (Tesseract.js). Nothing is uploaded.
+- Take a photo and the receipt is found, cropped and straightened automatically, then read on the phone itself (Tesseract.js). Nothing is uploaded.
+- If the items don't add up to the receipt's subtotal, it re-reads with different settings (up to three times) and keeps the version that adds up.
+- While editing, each item shows the strip of receipt it was read from.
 - Tap who had each item; shared items are split equally.
 - Service charge is split in proportion to what each person ordered; donations are split evenly.
 - Share the split as an image or copy it as text.

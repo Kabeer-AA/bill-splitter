@@ -103,7 +103,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 </style>
   <section id="crop" hidden>
     <div class="cropwrap">
-      <p class="crophint">Drag the corners so the box covers just the items and totals. Leaving out the table and background makes the reading much more accurate.</p>
+      <p class="crophint">The box has been placed around the receipt's print. If it cut anything off, drag the corners so it covers all the items and totals, then tap Read receipt.</p>
       <div class="stage" id="stage"><img id="photo" alt="Your receipt photo"><div class="shade" id="shade"></div></div>
       <div class="croprow" id="cropBtns">
         <button class="btn" id="retake" type="button">Use another photo</button>
@@ -160,6 +160,10 @@ h3{font:700 1.1rem/1.2 Sora,Figtree,sans-serif;margin:28px 0 10px;display:flex;a
 .extra label{display:flex;align-items:center;gap:10px;cursor:pointer}
 .extra input[type=checkbox]{width:22px;height:22px;accent-color:var(--jade)}
 .mode{border:0;background:none;color:var(--jade);font-weight:600;font-size:.82rem;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px;text-align:left}
+.strip{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line);margin:0 0 8px;background:#fff}
+.photo{margin:0 0 10px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.photo summary{cursor:pointer;font-weight:600;min-height:28px}
+.photo img{display:block;max-width:100%;margin:10px auto 0;border-radius:8px}
 .empty{color:var(--muted);text-align:center;padding:18px;background:var(--paper);border-radius:14px;border:1px dashed var(--line)}
 </style>
   <section id="split" hidden>
@@ -212,21 +216,23 @@ h3{font:700 1.1rem/1.2 Sora,Figtree,sans-serif;margin:28px 0 10px;display:flex;a
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
 <script>
 // Receipt text -> {items, extras, subtotal, total, covers, date, venue}
-function parseReceipt(text){
-  const raw0=text.split(/\r?\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
+function parseReceipt(input){
+  // input: the read text, or an array of lines; item.src lists the line numbers each item came from
+  const arr=Array.isArray(input)?input:String(input).split(/\r?\n/);
+  const raw0=arr.map((l,i)=>({s:String(l).replace(/\s+/g," ").trim(),i})).filter(o=>o.s);
   const isPrice=l=>/^[£$€]?\s?\d{1,4}[.,]\d{2}(\s+[£$€]?\d{1,4}[.,]\d{2})?\s*[A-Z]?$/.test(l);
   const hasPrice=l=>/\d[.,]\d{2}(?!\d)/.test(l);
-  const lines=[];for(let i=0;i<raw0.length;i++){const l=raw0[i],nx=raw0[i+1];
-    if(nx&&isPrice(nx)&&!hasPrice(l)&&(l.match(/[A-Za-z]/g)||[]).length>=3&&!/total|serv|gratuity|tip|due|vat|tax/i.test(l)){lines.push(l+" "+nx);i++}else lines.push(l)}
+  const lines=[];for(let i=0;i<raw0.length;i++){const l=raw0[i].s,nx=raw0[i+1]&&raw0[i+1].s;
+    if(nx&&isPrice(nx)&&!hasPrice(l)&&(l.match(/[A-Za-z]/g)||[]).length>=3&&!/total|serv|gratuity|tip|due|vat|tax/i.test(l)){lines.push({s:l+" "+nx,src:[raw0[i].i,raw0[i+1].i]});i++}else lines.push({s:l,src:[raw0[i].i]})}
   const money=/(?:[£$€]\s?)?(\d{1,4}[.,]\d{2})(?:(?![\d%])|(?=8\b))|[£$€](\d{3,5})(?![\d.,%])|[£$€]\s?(\d{1,4}) (\d{2})\b(?![\d.,%])/g;
   const toNum=m=>m[1]!=null?parseFloat(m[1].replace(",",".")):m[2]!=null?parseInt(m[2],10)/100:parseFloat(m[3]+"."+m[4]);
   const letters=s=>(s.match(/[A-Za-z]/g)||[]).length;
   const items=[],extras=[];let subtotal=null,total=null,covers=null,date=null,venue=null,pendingQty=null,pendingExtra=null,ended=false,cur=null,closed=false;
   const runSum=()=>items.reduce((a,i)=>a+i.total,0), maxItem=()=>items.reduce((a,i)=>Math.max(a,i.total),0);
   const curCount={};
-  for(const raw of lines){
+  for(const L of lines){
     if(ended)break;
-    const l=raw;
+    const l=L.s,src=L.src;
     const lc=l.toLowerCase();
     (l.match(/[£$€]/g)||[]).forEach(c=>curCount[c]=(curCount[c]||0)+1);
     if(!date){const d=l.match(/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\b/)||l.match(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* (20\d{2})\b/i);
@@ -237,23 +243,23 @@ function parseReceipt(text){
     const at=l.match(/^\s*(\d{1,2})\s*@/);
     if(at&&letters(l.replace(/@.*/,""))<2){pendingQty=+at[1];continue}
     if(!ms.length){
-      if(/\b(serv|service|gratuity|tip)\b/.test(lc))pendingExtra={name:/gratuity/.test(lc)?"Gratuity":/tip/.test(lc)?"Tip":"Service charge",type:"service"};
+      if(/\b(serv|service|gratuity|tip)\b/.test(lc))pendingExtra={name:/gratuity/.test(lc)?"Gratuity":/tip/.test(lc)?"Tip":"Service charge",type:"service",src:[...src]};
       const sus=!closed&&l.match(/^(.*?)(\d{1,3})[.,](\d)\s?[%&$S?°*]\s*$/);
       if(sus&&letters(sus[1])>=3){let nm=sus[1],q=1;const ld=nm.match(/^\W*(\d{1,2})\s+(?=[A-Za-z(])/);if(ld&&+ld[1]>0&&+ld[1]<=30){q=+ld[1];nm=nm.slice(ld[0].length)}
         if(pendingQty&&q===1)q=pendingQty;pendingQty=null;nm=cleanName(nm);
-        if(letters(nm)>=2){const t=parseFloat(sus[2]+"."+sus[3]+"5");const it={name:nm,qty:q,total:t,price:Math.round(t/q*100)/100,suspect:true};items.push(it);cur=it;continue}}
+        if(letters(nm)>=2){const t=parseFloat(sus[2]+"."+sus[3]+"5");const it={name:nm,qty:q,total:t,price:Math.round(t/q*100)/100,suspect:true,src:[...src]};items.push(it);cur=it;continue}}
       const q=l.match(/^\W*(\d{1,2})\b/);
-      if(q&&letters(l)<=4&&+q[1]>1&&+q[1]<=30)pendingQty=+q[1];else if(letters(l)>4)pendingQty=null;
+      if(q&&letters(l)<=4&&+q[1]>1&&+q[1]<=30&&!/["“”'‘’]/.test(l))pendingQty=+q[1];else if(letters(l)>4)pendingQty=null;
       continue}
-    if(pendingExtra&&letters(l)<3){const a=toNum(ms[ms.length-1]);if(a>0)extras.push({...pendingExtra,amount:a});pendingExtra=null;continue}
+    if(pendingExtra&&letters(l)<3){const a=toNum(ms[ms.length-1]);if(a>0)extras.push({...pendingExtra,amount:a,src:[...(pendingExtra.src||[]),...src]});pendingExtra=null;continue}
     pendingExtra=null;
     const last=ms[ms.length-1],amt=toNum(last);
     const before=l.slice(0,ms[0].index);
     const kw=lc.replace(/[^a-z% ]/g," ");
     if(/\bsub ?-? ?total\b|\bsubtota|\bb ?- ?total/.test(kw)){if(amt>0&&subtotal==null)subtotal=amt;closed=true;cur=null;continue}
-    if(/\b(serv|service|gratuity|tip|tips)\b/.test(kw)){if(!(amt>0)||l.slice(last.index+last[0].length).trim().startsWith("%")){pendingExtra={name:"Service charge",type:"service"};continue}if(amt>0)extras.push({name:/gratuity/.test(kw)?"Gratuity":/tip/.test(kw)?"Tip":"Service charge"+((l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)||[""])[0]?` (${l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)[0].replace(/\s/g,"")})`:""),amount:amt,type:"service"});cur=null;continue}
-    if(/\b(charity|donation|donate|gifttree|gift tree|gosh)\b/.test(kw)){if(amt>0)extras.push({name:cleanName(before)||"Charity donation",amount:amt,type:"donation"});cur=null;continue}
-    if(/\b(discount|promo|voucher|off)\b/.test(kw)&&letters(before)>=3){extras.push({name:cleanName(before)||"Discount",amount:-Math.abs(amt),type:"discount"});cur=null;continue}
+    if(/\b(serv|service|gratuity|tip|tips)\b/.test(kw)){if(!(amt>0)||l.slice(last.index+last[0].length).trim().startsWith("%")){pendingExtra={name:"Service charge",type:"service",src:[...src]};continue}if(amt>0)extras.push({src:[...src],name:/gratuity/.test(kw)?"Gratuity":/tip/.test(kw)?"Tip":"Service charge"+((l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)||[""])[0]?` (${l.match(/\d{1,2}(?:\.\d{1,2})?\s?%/)[0].replace(/\s/g,"")})`:""),amount:amt,type:"service"});cur=null;continue}
+    if(/\b(charity|donation|donate|gifttree|gift tree|gosh)\b/.test(kw)){if(amt>0)extras.push({name:cleanName(before)||"Charity donation",amount:amt,type:"donation",src:[...src]});cur=null;continue}
+    if(/\b(discount|promo|voucher|off)\b/.test(kw)&&letters(before)>=3){extras.push({name:cleanName(before)||"Discount",amount:-Math.abs(amt),type:"discount",src:[...src]});cur=null;continue}
     if(/\b(total|amount due|balance|to pay|due)\b/.test(kw)||/\bt ?o ?t ?a ?l\b/.test(kw)){
       if(amt>0&&items.length){if(subtotal==null&&!closed&&Math.abs(amt-runSum())<0.02)subtotal=amt;else if(amt>=(subtotal||0))total=amt}
       if(items.length)closed=true;cur=null;continue}
@@ -262,7 +268,7 @@ function parseReceipt(text){
     // a garbled subtotal/total line: about the size of everything so far
     if(items.length>=3&&letters(cleanName(before))<5&&amt>=0.9*runSum()&&amt>1.5*maxItem()){if(subtotal==null&&Math.abs(amt-runSum())<0.02)subtotal=amt;cur=null;continue}
     // modifier line under an item: "- Large 4 £5.20"
-    if(/^[^A-Za-z0-9]{0,3}[-–~»]\s/.test(l.trim())&&cur){if(amt>0){cur.total+=amt;cur.price=Math.round(cur.total/cur.qty*100)/100}continue}
+    if(/^[^A-Za-z0-9]{0,3}[-–~»]\s/.test(l.trim())&&cur){if(amt>0){cur.total+=amt;cur.price=Math.round(cur.total/cur.qty*100)/100;cur.src.push(...src)}continue}
     if(amt<=0){cur=null;continue}
     // name & quantity
     let name=before,qty=1;
@@ -277,8 +283,7 @@ function parseReceipt(text){
     if(pendingQty&&qty===1){qty=pendingQty}pendingQty=null;
     name=cleanName(name);
     if(letters(name)<2){cur=null;continue}
-    if(!venue&&false){}
-    const it={name,qty,total:amt,price:Math.round(amt/qty*100)/100};
+    const it={name,qty,total:amt,price:Math.round(amt/qty*100)/100,src:[...src]};
     items.push(it);cur=it;
   }
   const sus=items.filter(i=>i.suspect);
@@ -288,11 +293,11 @@ function parseReceipt(text){
   if(subtotal==null&&total!=null){const est=Math.round((total-extras.reduce((a,e)=>a+e.amount,0))*100)/100;if(est>0&&est>=0.7*runSum()&&est<=1.3*runSum())subtotal=est}
   const currency=Object.entries(curCount).sort((a,b)=>b[1]-a[1])[0]?.[0]||"£";
   // venue: first line with mostly letters, near the top
-  for(const l of lines.slice(0,6)){const w=l.replace(/[^A-Za-z '&-]/g,"").trim();if(letters(w)>=4&&letters(w)/l.length>0.6&&!/receipt|reprint|copy|draft/i.test(w)){venue=titleCase(w);break}}
-  return {venue,date,currency,covers,items:items.map(i=>({name:i.name,price:i.price,qty:i.qty})),extras,subtotal,total};
+  for(const {s:l} of lines.slice(0,6)){const w=l.replace(/[^A-Za-z '&-]/g,"").trim();if(letters(w)>=4&&letters(w)/l.length>0.6&&!/receipt|reprint|copy|draft/i.test(w)){venue=titleCase(w);break}}
+  return {venue,date,currency,covers,items:items.map(i=>({name:i.name,price:i.price,qty:i.qty,src:i.src})),extras,subtotal,total};
 }
 function cleanName(s){
-  return s.replace(/^[a-z]{1,2}\s+(?=[A-Z])/,"").replace(/\s+[£$€]?\d{1,2}%\s*$/,"").replace(/^[^A-Za-z(]*?(?=\b\d{1,3}\.\s|[A-Za-z(])/,"").replace(/^\d{1,3}\.\s*/,"").replace(/[£$€=|_~*:;]+/g," ").replace(/\s+[A-Za-z]?\d*\s*$/,m=>/^\s+[A-Za-z]{2,}$/.test(m)?m:"").replace(/\s{2,}/g," ").trim().replace(/[\s\-–.,]+$/,"").slice(0,60);
+  return s.replace(/^[a-z]{1,2}\s+(?=[A-Z])/,"").replace(/\s+\d{1,3}[.,]\d?\s*$/,"").replace(/\s+[£$€]?\d{1,2}%\s*$/,"").replace(/^[^A-Za-z(]*?(?=\b\d{1,3}\.\s|[A-Za-z(])/,"").replace(/^\d{1,3}\.\s*/,"").replace(/[£$€=|_~*:;]+/g," ").replace(/\s+[A-Za-z]?\d*\s*$/,m=>/^\s+[A-Za-z]{2,}$/.test(m)?m:"").replace(/\s{2,}/g," ").trim().replace(/[\s\-–.,]+$/,"").slice(0,60);
 }
 function titleCase(s){return s.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())}
 if(typeof module!=="undefined")module.exports={parseReceipt};
@@ -312,7 +317,7 @@ const uid=()=>Math.random().toString(36).slice(2,9);
 const cur=()=>S.currency||"£";
 const money=v=>(v<-0.004?"−":"")+cur()+Math.abs(v).toFixed(2);
 const pname=i=>(S.names[i]||"").trim()||`Person ${i+1}`;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){try{localStorage.setItem(KEY,JSON.stringify({...S,photo:null,items:S.items.map(i=>({...i,strip:null})),extras:S.extras.map(x=>({...x,strip:null}))}))}catch(_){}}};
 function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("show"),2200)}
 const blank=()=>({venue:"",date:"",currency:"£",names:Array(4).fill(""),items:[],extras:[],assign:{},subtotal:null,total:null});
 
@@ -354,64 +359,162 @@ function openPhoto(file){
   if(photoURL)URL.revokeObjectURL(photoURL);
   photoURL=URL.createObjectURL(file);
   const img=$("photo");
-  img.onload=()=>{box={x:.05,y:.03,w:.9,h:.94};show("crop");$("cropBtns").hidden=false;$("prog").hidden=true;requestAnimationFrame(placeBox)};
+  img.onload=()=>{try{box=autoCrop(img)}catch(e){box={x:.05,y:.03,w:.9,h:.94}}show("crop");$("cropBtns").hidden=false;$("prog").hidden=true;requestAnimationFrame(placeBox)};
   img.onerror=()=>{$("startNote").replaceChildren(h("span",{class:"err"},"That photo couldn't be opened. Try a JPEG or PNG."));};
   img.src=photoURL;
   $("cam").value="";$("lib").value="";
 }
 
-/* ---------- image clean-up: crop, enlarge, even out shadows ---------- */
-function prepare(img){
-  const iw=img.naturalWidth,ih=img.naturalHeight;
-  const sx=Math.round(box.x*iw),sy=Math.round(box.y*ih),sw=Math.max(20,Math.round(box.w*iw)),sh=Math.max(20,Math.round(box.h*ih));
-  let W=1400,Hh=Math.round(sh*W/sw);
-  const maxPx=7e6;if(W*Hh>maxPx){const k=Math.sqrt(maxPx/(W*Hh));W=Math.round(W*k);Hh=Math.round(Hh*k)}
-  const c=document.createElement("canvas");c.width=W;c.height=Hh;
-  const x=c.getContext("2d",{willReadFrequently:true});x.imageSmoothingQuality="high";
-  x.drawImage(img,sx,sy,sw,sh,0,0,W,Hh);
-  const d=x.getImageData(0,0,W,Hh),p=d.data,N=W*Hh,g=new Uint8Array(N);
-  for(let i=0,j=0;i<N;i++,j+=4)g[i]=(p[j]*77+p[j+1]*150+p[j+2]*29)>>8;
-  const W1=W+1,I=new Uint32Array(W1*(Hh+1));
-  for(let y=0;y<Hh;y++){let row=0;for(let xx=0;xx<W;xx++){row+=g[y*W+xx];I[(y+1)*W1+xx+1]=I[y*W1+xx+1]+row}}
-  const r=Math.max(7,Math.round(W/50)),n=new Uint8Array(N),hist=new Uint32Array(256);
-  for(let y=0;y<Hh;y++){const y0=Math.max(0,y-r),y1=Math.min(Hh,y+r+1);
-    for(let xx=0;xx<W;xx++){const x0=Math.max(0,xx-r),x1=Math.min(W,xx+r+1);
-      const s=I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0],mean=s/((x1-x0)*(y1-y0));
-      const v=Math.min(255,g[y*W+xx]/(mean+1)*255)|0;n[y*W+xx]=v;hist[v]++}}
-  const pct=q=>{let acc=0,t=q*N;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=t)return v}return 255};
-  const lo=pct(.01),hi=Math.max(lo+10,pct(.6)),sc=255/(hi-lo);
-  for(let i=0,j=0;i<N;i++,j+=4){const v=Math.max(0,Math.min(255,(n[i]-lo)*sc))|0;p[j]=p[j+1]=p[j+2]=v;p[j+3]=255}
-  x.putImageData(d,0,0);
-  return c;
+/* ---------- image: find the receipt, straighten, clean up ---------- */
+// ---- Image helpers: find the receipt, straighten it, clean it up ----
+function integral(g,W,H){const W1=W+1,I=new Float64Array(W1*(H+1));for(let y=0;y<H;y++){let row=0;for(let x=0;x<W;x++){row+=g[y*W+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+row}}return I}
+function boxMean(I,W,H,x,y,r){const W1=W+1,x0=Math.max(0,x-r),x1=Math.min(W,x+r+1),y0=Math.max(0,y-r),y1=Math.min(H,y+r+1);return (I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0])/((x1-x0)*(y1-y0))}
+function otsu(hist,N){let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0,t=128;for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=N-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;t=i}}return t}
+function grayOf(ctx,W,H){const p=ctx.getImageData(0,0,W,H).data,g=new Uint8Array(W*H);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=(p[j]*77+p[j+1]*150+p[j+2]*29)>>8;return g}
+
+// Suggest a crop box (fractions of the photo) around the receipt's printed text.
+function autoCrop(img){
+  const iw=img.naturalWidth,ih=img.naturalHeight,k=480/Math.max(iw,ih),W=Math.max(8,Math.round(iw*k)),H=Math.max(8,Math.round(ih*k)),N=W*H;
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,W,H);
+  const p=x.getImageData(0,0,W,H).data,wv=new Uint8Array(N),g=new Uint8Array(N),hist=new Uint32Array(256);
+  for(let i=0,j=0;i<N;i++,j+=4){const r=p[j],gg=p[j+1],b=p[j+2],mx=Math.max(r,gg,b),mn=Math.min(r,gg,b),sat=mx?(mx-mn)/mx:0;
+    const v=Math.max(0,Math.round(mx*(1-Math.min(1,sat*2.2))));wv[i]=v;hist[v]++;g[i]=(r*77+gg*150+b*29)>>8}
+  const t=otsu(hist,N);
+  // smooth the paper mask so printed text doesn't punch holes in it
+  const m0=new Uint8Array(N);for(let i=0;i<N;i++)m0[i]=wv[i]>t?1:0;
+  const Im=integral(m0,W,H),rm=Math.max(2,Math.round(W/60)),mask=new Uint8Array(N);
+  for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++)mask[y*W+xx]=boxMean(Im,W,H,xx,y,rm)>0.5?1:0;
+  // largest bright region near the middle
+  const lab=new Int32Array(N).fill(-1),comps=[],q=new Int32Array(N);
+  for(let s=0;s<N;s++){if(!mask[s]||lab[s]>=0)continue;let h=0,tl=0;q[tl++]=s;lab[s]=comps.length;let area=0,x0=W,x1=0,y0=H,y1=0;
+    while(h<tl){const i=q[h++],yy=(i/W)|0,xx=i-yy*W;area++;if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy;
+      const nb=[xx>0?i-1:-1,xx<W-1?i+1:-1,yy>0?i-W:-1,yy<H-1?i+W:-1];for(const n of nb)if(n>=0&&mask[n]&&lab[n]<0){lab[n]=comps.length;q[tl++]=n}}
+    const cx=(x0+x1)/2/W-0.5,cy=(y0+y1)/2/H-0.5;comps.push({id:comps.length,area,x0,x1,y0,y1,score:area*(1-0.9*Math.hypot(cx,cy))})}
+  const pick=comps.filter(o=>o.area>N*0.04).sort((a,b)=>b.score-a.score)[0];
+  const fallback={x:.05,y:.03,w:.9,h:.94};
+  if(!pick)return fallback;
+  // the paper's left/right edge on every row, then printed text inside it
+  const Ig=integral(g,W,H),rg=Math.max(3,Math.round(W/45)),xs=[],ys=[];
+  for(let y=pick.y0;y<=pick.y1;y++){let a=-1,b=-1;for(let xx=pick.x0;xx<=pick.x1;xx++)if(lab[y*W+xx]===pick.id){if(a<0)a=xx;b=xx}
+    if(a<0)continue;const pad=Math.max(2,Math.round((b-a)*0.03));
+    // dark pixels on this row, then keep only those in a cluster of several strokes (text), not lone lines or edges
+    const dk=new Uint8Array(W),starts=new Int32Array(W+1);
+    for(let xx=a+pad;xx<=b-pad;xx++)dk[xx]=g[y*W+xx]<boxMean(Ig,W,H,xx,y,rg)*0.8?1:0;
+    for(let xx=0;xx<W;xx++)starts[xx+1]=starts[xx]+(dk[xx]&&!(xx>0&&dk[xx-1])?1:0);
+    const win=Math.max(4,Math.round(W/22));
+    for(let xx=a+pad;xx<=b-pad;xx++){if(!dk[xx])continue;const l=Math.max(0,xx-win),r=Math.min(W,xx+win);if(starts[r]-starts[l]>=4){xs.push(xx);ys.push(y)}}}
+  if(xs.length<60)return {x:pick.x0/W,y:pick.y0/H,w:(pick.x1-pick.x0+1)/W,h:(pick.y1-pick.y0+1)/H};
+  // keep only columns/rows dense with print, so scratches and table texture don't widen the box
+  const col=new Float32Array(W),row=new Float32Array(H);for(let i=0;i<xs.length;i++){col[xs[i]]++;row[ys[i]]++}
+  const smooth=(a,r)=>{const o=new Float32Array(a.length);for(let i=0;i<a.length;i++){let s=0,n=0;for(let j=Math.max(0,i-r);j<=Math.min(a.length-1,i+r);j++){s+=a[j];n++}o[i]=s/n}return o};
+  const span=(a,f)=>{let mx=0;for(const v of a)mx=Math.max(mx,v);const t=mx*f;let lo=-1,hi=-1;for(let i=0;i<a.length;i++)if(a[i]>t){if(lo<0)lo=i;hi=i}return [lo,hi]};
+  let [X0,X1]=span(smooth(col,Math.round(W/80)),0.14),[Y0,Y1]=span(smooth(row,Math.round(H/120)),0.06);
+  if(X0<0||Y0<0)return fallback;
+  const mx=Math.round(W*0.03),my=Math.round(H*0.03);
+  X0=Math.max(0,X0-mx);X1=Math.min(W-1,X1+mx);Y0=Math.max(0,Y0-my);Y1=Math.min(H-1,Y1+my);
+  if((X1-X0)<W*0.15||(Y1-Y0)<H*0.15)return fallback;
+  return {x:X0/W,y:Y0/H,w:(X1-X0+1)/W,h:(Y1-Y0+1)/H};
 }
 
+// Even out lighting and boost contrast, in place. rDiv sets the shadow-removal size, hi the white point.
+function enhance(canvas,rDiv,hi){
+  const W=canvas.width,H=canvas.height,x=canvas.getContext("2d",{willReadFrequently:true}),d=x.getImageData(0,0,W,H),p=d.data,N=W*H,g=new Uint8Array(N);
+  for(let i=0,j=0;i<N;i++,j+=4)g[i]=(p[j]*77+p[j+1]*150+p[j+2]*29)>>8;
+  const I=integral(g,W,H),r=Math.max(7,Math.round(W/rDiv)),n=new Uint8Array(N),hist=new Uint32Array(256);
+  for(let y=0;y<H;y++)for(let xx=0;xx<W;xx++){const v=Math.min(255,g[y*W+xx]/(boxMean(I,W,H,xx,y,r)+1)*255)|0;n[y*W+xx]=v;hist[v]++}
+  const pct=q=>{let acc=0,t=q*N;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=t)return v}return 255};
+  const lo=pct(.01),h=Math.max(lo+10,pct(hi)),sc=255/(h-lo);
+  for(let i=0,j=0;i<N;i++,j+=4){const v=Math.max(0,Math.min(255,(n[i]-lo)*sc))|0;p[j]=p[j+1]=p[j+2]=v;p[j+3]=255}
+  x.putImageData(d,0,0);return canvas;
+}
+
+// Angle (degrees) the text lines are tilted by; rotate by the negative to level them.
+function skewAngle(canvas){
+  const k=Math.min(1,700/canvas.width),W=Math.round(canvas.width*k),H=Math.round(canvas.height*k);
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(canvas,0,0,W,H);
+  enhance(c,40,.6);const g=grayOf(x,W,H),pts=[];
+  for(let y=0;y<H;y+=1)for(let xx=0;xx<W;xx+=2)if(g[y*W+xx]<110)pts.push(xx-W/2,y-H/2);
+  if(pts.length<200)return 0;
+  const score=a=>{const s=Math.sin(a*Math.PI/180),co=Math.cos(a*Math.PI/180),off=Math.ceil(Math.hypot(W,H)),bins=new Float32Array(off*2+2);
+    for(let i=0;i<pts.length;i+=2){bins[Math.round(pts[i+1]*co-pts[i]*s)+off]++}let t=0;for(let i=0;i<bins.length;i++)t+=bins[i]*bins[i];return t};
+  let best=0,bs=score(0);
+  for(let a=-15;a<=15;a+=1){const v=score(a);if(v>bs){bs=v;best=a}}
+  let fine=best;for(let a=best-1;a<=best+1;a+=0.1){const v=score(a);if(v>bs){bs=v;fine=a}}
+  return Math.round(fine*10)/10;
+}
+
+// Crop the chosen box, enlarge, straighten, clean up. Returns {canvas, angle}.
+function prepareCrop(img,box,cfg,angle){
+  const iw=img.naturalWidth,ih=img.naturalHeight;
+  const sx=Math.round(box.x*iw),sy=Math.round(box.y*ih),sw=Math.max(20,Math.round(box.w*iw)),sh=Math.max(20,Math.round(box.h*ih));
+  let W=cfg.W,H=Math.round(sh*W/sw);const maxPx=7e6;if(W*H>maxPx){const f=Math.sqrt(maxPx/(W*H));W=Math.round(W*f);H=Math.round(H*f)}
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(img,sx,sy,sw,sh,0,0,W,H);
+  if(angle==null)angle=skewAngle(c);
+  let out=c;
+  if(Math.abs(angle)>=0.4){
+    const a=-angle*Math.PI/180,cs=Math.abs(Math.cos(a)),sn=Math.abs(Math.sin(a)),RW=Math.round(W*cs+H*sn),RH=Math.round(W*sn+H*cs);
+    out=document.createElement("canvas");out.width=RW;out.height=RH;const r=out.getContext("2d");r.fillStyle="#fff";r.fillRect(0,0,RW,RH);
+    r.translate(RW/2,RH/2);r.rotate(a);r.imageSmoothingQuality="high";r.drawImage(c,-W/2,-H/2);
+  }
+  enhance(out,cfg.rDiv,cfg.hi);
+  return {canvas:out,angle};
+}
+
+/* ---------- reading: up to three passes, keep the one whose items add up ---------- */
+const PASSES=[{W:1400,rDiv:50,hi:.6,psm:"6"},{W:1800,rDiv:30,hi:.5,psm:"6"},{W:1400,rDiv:50,hi:.6,psm:"4"}];
+function itemsSum(r){return r.items.reduce((a,i)=>a+i.price*i.qty,0)}
+function judge(r,refSub){
+  const sub=r.subtotal!=null?r.subtotal:refSub;if(sub==null||!r.items.length)return {ok:false,diff:Infinity};
+  const sum=itemsSum(r),don=r.extras.filter(e=>e.type==="donation").reduce((a,e)=>a+e.amount,0);
+  const diff=Math.min(Math.abs(sum-sub),Math.abs(sum+don-sub));return {ok:diff<0.015,diff};
+}
+async function getWorker(setP){
+  if(worker)return worker;
+  if(!window.Tesseract)throw new Error("noLib");
+  setP("Loading the reader…",.08);
+  worker=await Tesseract.createWorker("eng",1,{
+    workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+    corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
+    langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
+    logger:m=>{if(m.status==="recognizing text"&&onProgress)onProgress(m.progress);else if(/load|initializ/.test(m.status))setP("Loading the reader…",.08+.2*(m.progress||0))}
+  });
+  await worker.setParameters({preserve_interword_spaces:"1"});
+  return worker;
+}
+let onProgress=null;
 async function readReceipt(){
   $("cropBtns").hidden=true;$("prog").hidden=false;
   const msg=$("progMsg"),bar=$("pbar");
   const setP=(t,f)=>{msg.textContent=t;bar.style.width=Math.round(f*100)+"%"};
-  setP("Getting the photo ready…",.05);
+  setP("Getting the photo ready…",.04);
   try{
     await new Promise(r=>setTimeout(r,30));
-    const canvas=prepare($("photo"));
-    if(!window.Tesseract)throw new Error("noLib");
-    if(!worker){
-      setP("Loading the reader…",.1);
-      worker=await Tesseract.createWorker("eng",1,{
-        workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
-        corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1",
-        langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int",
-        logger:m=>{if(m.status==="recognizing text")setP("Reading the items…",.35+.65*m.progress);else if(/load|initializ/.test(m.status))setP("Loading the reader…",.1+.25*(m.progress||0))}
-      });
-      await worker.setParameters({tessedit_pageseg_mode:"6",preserve_interword_spaces:"1"});
+    const img=$("photo"),w=await getWorker(setP);
+    const results=[];let angle=null,refSub=null;
+    for(let k=0;k<PASSES.length;k++){
+      const cfg=PASSES[k],lo=.3+k*.23,span=.23;
+      setP(k===0?"Straightening and reading the items…":`Prices don't add up yet. Reading again with different settings (${k+1} of ${PASSES.length})…`,lo);
+      await new Promise(r=>setTimeout(r,30));
+      const prep=prepareCrop(img,box,cfg,angle);angle=prep.angle;
+      await w.setParameters({tessedit_pageseg_mode:cfg.psm});
+      onProgress=f=>setP(msg.textContent,lo+span*f);
+      const {data}=await w.recognize(prep.canvas,{},{text:true,blocks:true});
+      onProgress=null;
+      const lines=(data.lines||[]).filter(l=>l&&l.bbox);
+      const r=parseReceipt(lines.length?lines.map(l=>(l.text||"").replace(/\n$/,"")):(data.text||""));
+      if(refSub==null&&r.subtotal!=null)refSub=r.subtotal;
+      const res={r,canvas:prep.canvas,lines:lines.length?lines:null,j:judge(r,refSub)};results.push(res);
+      if(res.j.ok)break;
     }
-    setP("Reading the items…",.35);
-    const {data}=await worker.recognize(canvas);
-    const r=parseReceipt(data.text||"");
-    if(!r.items.length)throw new Error("noItems");
-    S=fromParsed(r);editing=false;save();show("split");
-    toast(`Found ${r.items.length} item${r.items.length>1?"s":""}. Check them against the receipt.`);
+    results.forEach(x=>x.j=judge(x.r,refSub));
+    results.sort((a,b)=>(b.j.ok-a.j.ok)||(a.j.diff-b.j.diff)||(b.r.items.length-a.r.items.length));
+    const best=results[0];
+    if(!best.r.items.length)throw new Error("noItems");
+    if(best.r.subtotal==null&&refSub!=null)best.r.subtotal=refSub;
+    S=fromParsed(best.r,best);editing=false;save();show("split");
+    toast(best.j.ok?`Found ${best.r.items.length} items and they add up to the receipt.`:`Found ${best.r.items.length} items. Check them against the receipt.`);
   }catch(e){
-    $("cropBtns").hidden=false;$("prog").hidden=true;
+    onProgress=null;$("cropBtns").hidden=false;$("prog").hidden=true;
     const m=e&&e.message==="noItems"?"No prices could be read. Try a tighter box around the items, or retake the photo flat and in good light."
       :e&&e.message==="noLib"?"The reader couldn't load. Connect to the internet for your first scan, then it works offline."
       :"Something went wrong reading the photo. Try again, or type the items in.";
@@ -419,11 +522,23 @@ async function readReceipt(){
     if(e&&e.message!=="noItems"&&worker){try{await worker.terminate()}catch(_){}worker=null}
   }
 }
-function fromParsed(r){
-  const items=r.items.map(i=>({id:uid(),name:i.name,price:i.price,qty:i.qty}));
-  const extras=r.extras.map(e=>({id:uid(),name:e.name,amount:e.amount,mode:e.type==="donation"?"even":"prop",on:true}));
+// A picture of the receipt lines an item came from, for checking while editing
+function strip(res,src){
+  if(!res.lines||!src||!src.length)return null;
+  const L=src.map(k=>res.lines[k]).filter(Boolean);if(!L.length)return null;
+  const all=res.lines;const X0=Math.min(...all.map(l=>l.bbox.x0)),X1=Math.max(...all.map(l=>l.bbox.x1));
+  const pad=10,y0=Math.max(0,Math.min(...L.map(l=>l.bbox.y0))-pad),y1=Math.min(res.canvas.height,Math.max(...L.map(l=>l.bbox.y1))+pad);
+  const x0=Math.max(0,X0-pad),x1=Math.min(res.canvas.width,X1+pad),sw=x1-x0,sh=y1-y0;if(sw<10||sh<5)return null;
+  const k=Math.min(1,640/sw),c=document.createElement("canvas");c.width=Math.round(sw*k);c.height=Math.round(sh*k);
+  const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(res.canvas,x0,y0,sw,sh,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.7);
+}
+function photoThumb(res){const cv=res.canvas,k=Math.min(1,720/cv.width),c=document.createElement("canvas");c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);c.getContext("2d").drawImage(cv,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.6)}
+function fromParsed(r,res){
+  const items=r.items.map(i=>({id:uid(),name:i.name,price:i.price,qty:i.qty,strip:res?strip(res,i.src):null}));
+  const extras=r.extras.map(e=>({id:uid(),name:e.name,amount:e.amount,mode:e.type==="donation"?"even":"prop",on:true,strip:res?strip(res,e.src):null}));
   const n=r.covers>=1&&r.covers<=MAXP?r.covers:(S&&S.names?.length)||4;
-  return {venue:r.venue||"",date:r.date||"",currency:r.currency||"£",names:Array(n).fill(""),items,extras,assign:{},subtotal:r.subtotal,total:r.total};
+  return {venue:r.venue||"",date:r.date||"",currency:r.currency||"£",names:Array(n).fill(""),items,extras,assign:{},subtotal:r.subtotal,total:r.total,photo:res?photoThumb(res):null};
 }
 
 /* ---------- splitting ---------- */
@@ -460,15 +575,16 @@ function renderPeople(){
 function renderItems(){
   const el=$("items");el.replaceChildren();
   $("editBtn").textContent=editing?"Done editing":"Edit items";
-  $("itemHint").textContent=editing?"Fix names, prices (each) and quantities to match the receipt.":"Tap everyone who had each item. Tap several people to share it equally.";
+  $("itemHint").textContent=editing?"Each item shows the line it was read from. Fix names, prices (each) and quantities to match.":"Tap everyone who had each item. Tap several people to share it equally.";
   if(editing){
+    if(S.photo)el.append(h("details",{class:"photo"},h("summary",{},"Show the receipt photo"),h("img",{src:S.photo,alt:"Your receipt, cleaned up for reading"})));
     el.append(h("div",{class:"edit-head"},h("span",{},"Item"),h("span",{},"Price each"),h("span",{},"Qty"),h("span")));
     S.items.forEach(it=>{
       const nm=h("input",{value:it.name,"aria-label":"Item name",placeholder:"Item name"}),pr=h("input",{value:(+it.price).toFixed(2),inputmode:"decimal","aria-label":"Price each"}),q=h("input",{value:it.qty,inputmode:"numeric","aria-label":"Quantity"});
       nm.onchange=()=>{it.name=nm.value.trim()||"Item";save()};
       pr.onchange=()=>{const v=parseFloat(pr.value.replace(/[^\d.\-]/g,""));it.price=isFinite(v)?Math.round(v*100)/100:0;pr.value=it.price.toFixed(2);save();renderMeta();renderTotals()};
       q.onchange=()=>{it.qty=Math.max(1,Math.min(30,parseInt(q.value)||1));q.value=it.qty;save();renderMeta();renderTotals()};
-      el.append(h("div",{class:"item done"},h("div",{class:"edit"},nm,pr,q,h("button",{class:"del",type:"button","aria-label":`Remove ${it.name}`,onclick:()=>{S.items=S.items.filter(x=>x!==it);save();renderItems();renderMeta();renderTotals()}},"×"))));
+      el.append(h("div",{class:"item done"},it.strip?h("img",{class:"strip",src:it.strip,alt:`Receipt line for ${it.name}`}):null,h("div",{class:"edit"},nm,pr,q,h("button",{class:"del",type:"button","aria-label":`Remove ${it.name}`,onclick:()=>{S.items=S.items.filter(x=>x!==it);save();renderItems();renderMeta();renderTotals()}},"×"))));
     });
     el.append(h("button",{class:"btn",type:"button",onclick:()=>{S.items.push({id:uid(),name:"",price:0,qty:1});save();renderItems();const a=el.querySelectorAll(".edit input");a[a.length-3]?.focus()}},"Add item"));
     return;
@@ -493,7 +609,7 @@ function renderExtras(){
     if(editing){const nm=h("input",{value:x.name,"aria-label":"Extra name"}),am=h("input",{value:(+x.amount).toFixed(2),inputmode:"decimal","aria-label":"Amount"});
       nm.onchange=()=>{x.name=nm.value.trim()||"Extra";save()};
       am.onchange=()=>{const v=parseFloat(am.value.replace(/[^\d.\-]/g,""));x.amount=isFinite(v)?Math.round(v*100)/100:0;am.value=x.amount.toFixed(2);save();renderTotals()};
-      el.append(h("div",{class:"extra"},h("div",{class:"edit",style:"grid-template-columns:minmax(0,1fr) 92px 44px;width:100%"},nm,am,h("button",{class:"del",type:"button","aria-label":`Remove ${x.name}`,onclick:()=>{S.extras=S.extras.filter(y=>y!==x);save();renderExtras();renderTotals()}},"×"))));return}
+      el.append(h("div",{class:"extra",style:"flex-direction:column;align-items:stretch"},x.strip?h("img",{class:"strip",src:x.strip,alt:`Receipt line for ${x.name}`}):null,h("div",{class:"edit",style:"grid-template-columns:minmax(0,1fr) 92px 44px;width:100%"},nm,am,h("button",{class:"del",type:"button","aria-label":`Remove ${x.name}`,onclick:()=>{S.extras=S.extras.filter(y=>y!==x);save();renderExtras();renderTotals()}},"×"))));return}
     const cb=h("input",{type:"checkbox","aria-label":`Include ${x.name}`});cb.checked=!!x.on;cb.onchange=()=>{x.on=cb.checked;save();renderTotals()};
     const mode=h("button",{class:"mode",type:"button",onclick:()=>{x.mode=x.mode==="even"?"prop":"even";save();renderExtras();renderTotals();renderMeta()}},x.mode==="even"?"Split evenly":"Split by what each person ordered");
     el.append(h("div",{class:"extra"},h("div",{},h("p",{},x.name),h("p",{class:"sub"},mode)),h("label",{},h("span",{class:"price"},money(+x.amount)),cb)));
